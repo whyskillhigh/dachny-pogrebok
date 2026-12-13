@@ -1,73 +1,83 @@
 /**
- * Дачный Погребок: Закатки на зиму
- * Векторные спрайты плодов и банок для Canvas (v6.0)
- * Все силуэты плотно заполняют физический радиус (98–100%) без пустых зазоров,
- * а мировая тень рисуется отдельно в game.js до поворота тела.
+ * Дачный Погребок: Мастерская Закаток (v9.0)
+ * Studio-3D спрайты плодов и банок (assets/sprites/*.png, MIT) с мгновенным векторным фоллбэком.
  */
 
 const FRUIT_DEFS = [
     {
         id: 0,
-        name: 'Клубничка',
+        name: 'Черника',
         radius: 20,
         score: 2,
-        color: '#e52d27'
+        color: '#3b5bdb',
+        src: 'assets/sprites/tier_0.png'
     },
     {
         id: 1,
-        name: 'Огурчик',
-        radius: 28,
+        name: 'Клубничка',
+        radius: 27,
         score: 4,
-        color: '#43a047'
+        color: '#e52d27',
+        src: 'assets/sprites/tier_1.png'
     },
     {
         id: 2,
-        name: 'Помидорка',
-        radius: 38,
+        name: 'Огурчики',
+        radius: 35,
         score: 8,
-        color: '#f44336'
+        color: '#43a047',
+        src: 'assets/sprites/tier_2.png'
     },
     {
         id: 3,
-        name: 'Яблочко',
-        radius: 48,
+        name: 'Помидорка',
+        radius: 44,
         score: 16,
-        color: '#ff9800'
+        color: '#ef4444',
+        src: 'assets/sprites/tier_3.png'
     },
     {
         id: 4,
-        name: 'Кабачок',
-        radius: 60,
+        name: 'Садовый персик',
+        radius: 54,
         score: 32,
-        color: '#8bc34a'
+        color: '#fb923c',
+        src: 'assets/sprites/tier_4.png'
     },
     {
         id: 5,
-        name: 'Тыква',
-        radius: 74,
+        name: 'Дачная дыня',
+        radius: 66,
         score: 64,
-        color: '#ff6f00'
+        color: '#43a047',
+        src: 'assets/sprites/tier_5.png'
     },
     {
         id: 6,
-        name: 'Банка с огурцами',
-        radius: 90,
+        name: 'Банка огурчиков',
+        radius: 80,
         score: 128,
-        color: '#2e7d32'
+        color: '#2e7d32',
+        src: 'assets/sprites/tier_6.png'
     },
     {
         id: 7,
-        name: 'Золотая банка варенья',
-        radius: 106,
+        name: 'Золотой мёд',
+        radius: 96,
         score: 256,
-        color: '#ffd700'
+        color: '#f59e0b',
+        src: 'assets/sprites/tier_7.png'
     }
 ];
 
 class SpriteRenderer {
     constructor() {
         this.cache = new Map();
+        this.rawImages = new Map();
         this.dpr = Math.min(window.devicePixelRatio || 2, 2.5);
+        this.jokerRadius = 24;
+        this.imagesReady = false;
+        this._preloadPromise = null;
     }
 
     init() {
@@ -85,10 +95,114 @@ class SpriteRenderer {
             this.drawFruit(ctx, def.id, cx, cy, def.radius);
             this.cache.set(def.id, canvas);
         });
+
+        const jCanvas = document.createElement('canvas');
+        const jSize = Math.ceil(this.jokerRadius * 2.5 * this.dpr);
+        jCanvas.width = jSize;
+        jCanvas.height = jSize;
+        const jCtx = jCanvas.getContext('2d');
+        jCtx.scale(this.dpr, this.dpr);
+        const jCenter = (jSize / this.dpr) / 2;
+        this.drawJokerPepper(jCtx, jCenter, jCenter, this.jokerRadius);
+        this.cache.set('joker', jCanvas);
+    }
+
+    _bakeImageIntoCache(key, img, radius, boxMul, isGoldenGlow, isJokerGlow) {
+        const canvas = document.createElement('canvas');
+        const logicalSize = radius * boxMul;
+        const pixelSize = Math.ceil(logicalSize * this.dpr);
+        canvas.width = pixelSize;
+        canvas.height = pixelSize;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(this.dpr, this.dpr);
+
+        const cx = logicalSize / 2;
+        const cy = logicalSize / 2;
+
+        if (isGoldenGlow) {
+            const g = ctx.createRadialGradient(cx, cy, radius * 0.25, cx, cy, radius * 1.15);
+            g.addColorStop(0, 'rgba(255, 236, 128, 0.72)');
+            g.addColorStop(0.65, 'rgba(251, 191, 36, 0.22)');
+            g.addColorStop(1, 'rgba(251, 191, 36, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 1.15, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        if (isJokerGlow) {
+            const g = ctx.createRadialGradient(cx, cy, radius * 0.2, cx, cy, radius * 1.16);
+            g.addColorStop(0, 'rgba(255, 241, 118, 0.85)');
+            g.addColorStop(0.58, 'rgba(255, 167, 38, 0.42)');
+            g.addColorStop(1, 'rgba(255, 152, 0, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 1.16, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.96, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 248, 225, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        const isMelon = (key === 5);
+        const drawDim = isMelon ? radius * 2.34 : radius * 2.18;
+        const yOff = isMelon ? -radius * 0.08 : 0;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(35, 16, 4, 0.28)';
+        ctx.shadowBlur = Math.max(4, Math.round(radius * 0.14));
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = Math.max(2, Math.round(radius * 0.05));
+        ctx.drawImage(img, cx - drawDim / 2, cy - drawDim / 2 + yOff, drawDim, drawDim);
+        ctx.restore();
+        this.cache.set(key, canvas);
+    }
+
+    preloadImages() {
+        if (this._preloadPromise) return this._preloadPromise;
+        const jobs = [];
+
+        FRUIT_DEFS.forEach((def) => {
+            if (!def.src) return;
+            jobs.push(new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    this.rawImages.set(def.id, img);
+                    this._bakeImageIntoCache(def.id, img, def.radius, 2.4, def.id >= 7, false);
+                    resolve(true);
+                };
+                img.onerror = () => resolve(false);
+                img.src = def.src + '?v=9.1';
+            }));
+        });
+
+        jobs.push(new Promise((resolve) => {
+            const jImg = new Image();
+            jImg.onload = () => {
+                this.rawImages.set('joker', jImg);
+                this._bakeImageIntoCache('joker', jImg, this.jokerRadius, 2.5, false, true);
+                resolve(true);
+            };
+            jImg.onerror = () => resolve(false);
+            jImg.src = 'assets/sprites/joker.png?v=9.1';
+        }));
+
+        this._preloadPromise = Promise.all(jobs).then(() => {
+            this.imagesReady = true;
+            return true;
+        });
+        return this._preloadPromise;
     }
 
     getSprite(tier) {
         return this.cache.get(tier);
+    }
+
+    getJokerSprite() {
+        return this.cache.get('joker');
     }
 
     drawFruit(ctx, tier, cx, cy, r) {
@@ -830,6 +944,63 @@ class SpriteRenderer {
         ctx.shadowColor = '#ffd700';
         ctx.shadowBlur = 8;
         ctx.fill();
+        ctx.restore();
+    }
+
+    // Спец-элемент: Золотой Перец-Джокер (повышает уровень любого плода при касании)
+    drawJokerPepper(ctx, cx, cy, r) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Тёплый янтарный ореол
+        const glow = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.15);
+        glow.addColorStop(0, 'rgba(255, 224, 102, 0.55)');
+        glow.addColorStop(1, 'rgba(255, 160, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Золотистый пухлый перец
+        ctx.beginPath();
+        ctx.arc(0, r * 0.04, r * 0.94, 0, Math.PI * 2);
+        const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+        grad.addColorStop(0, '#fff9c4');
+        grad.addColorStop(0.35, '#ffca28');
+        grad.addColorStop(0.75, '#f57c00');
+        grad.addColorStop(1, '#bf360c');
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = '#6d2200';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Звезда-джокер в центре
+        ctx.fillStyle = '#fffde7';
+        ctx.strokeStyle = '#8d2f00';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+            const rad = i % 2 === 0 ? r * 0.44 : r * 0.2;
+            const ang = (i * Math.PI) / 5 - Math.PI / 2;
+            const sx = Math.cos(ang) * rad;
+            const sy = Math.sin(ang) * rad + r * 0.05;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Хвостик сверху
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.85);
+        ctx.quadraticCurveTo(r * 0.14, -r * 1.05, r * 0.04, -r * 1.12);
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#2e7d32';
+        ctx.stroke();
+
         ctx.restore();
     }
 }

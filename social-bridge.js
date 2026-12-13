@@ -1,11 +1,12 @@
 /**
- * SocialBridge v5.0 — Унифицированный мост для платформ VK Games и Одноклассники
- * - Безопасная инициализация vkBridge (VKWebAppInit + предзагрузка VKWebAppCheckNativeAds)
+ * SocialBridge v8.0 — Унифицированный мост для VK Bridge и веб-контейнера
+ * - Безопасная инициализация vkBridge (VKWebAppInit -> VKWebAppSetSwipeSettings -> предзагрузка рекламы)
  * - Нативная реклама VK Bridge: VKWebAppShowNativeAds ('reward' и 'interstitial')
  * - Строгий кулдаун 90 000 мс (90с) для межэкранной рекламы на переходах между раундами
- * - Анти-мок защита для модерации: в среде ВК/ОК НИКОГДА не показывается _showMockAd
+ * - Анти-мок защита для модерации: в среде контейнера платформы НИКОГДА не показывается _showMockAd
  * - Автоматическая пауза/возобновление игрового аудио на время показа рекламы
  * - Облачное сохранение прогресса через VKWebAppStorageSet / VKWebAppStorageGet + localStorage
+ * - Социальные функции ВК: публикация в Истории (VKWebAppShowStoryBox), на стену и приглашение друзей
  */
 
 (function () {
@@ -25,6 +26,7 @@
             this._rewardPreloaded = false;
             this._interstitialPreloaded = false;
             this._lifecycleBound = false;
+            this.userProfile = null;
             this.coins = parseInt(this.loadCloudProgress('coins', 100), 10) || 0;
 
             this._applyPlatformBodyClasses();
@@ -239,16 +241,14 @@
                             action_bar_color: '#713d1f',
                             navigation_bar_color: '#2b1509'
                         }).catch(() => {});
+                        window.vkBridge.send('VKWebAppSetSwipeSettings', {
+                            history: false
+                        }).catch(function () {});
                         this._preloadNativeAds();
                     })
                     .catch(() => {
                         // В десктопном веб-просмотре или вне контейнера ВК игнорируем отклонение init
                     });
-
-                // Предварительная проверка наличия рекламы, если контейнер активен
-                if (this.isSocialEnv) {
-                    this._preloadNativeAds();
-                }
             } catch (_) {}
         }
 
@@ -316,7 +316,7 @@
                                     </svg>
                                 </div>
                                 <div class="sb-ad-title">Локальная отладка рекламы</div>
-                                <div class="sb-ad-desc">В среде VK Games / Одноклассники здесь воспроизводится реальный нативный ролик площадки.</div>
+                                <div class="sb-ad-desc">В рабочем режиме здесь воспроизводится рекламный ролик площадки.</div>
                                 <div class="sb-ad-progress"><div id="sbAdProgressBar" class="sb-ad-bar"></div></div>
                             </div>
                             <div class="sb-ad-footer">
@@ -333,7 +333,7 @@
                         position: fixed;
                         top: 22px; left: 50%; transform: translateX(-50%);
                         background: #2e7d32; color: #ffffff;
-                        font-family: "Rubik", "Nunito", -apple-system, sans-serif;
+                        font-family: "Trebuchet MS", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
                         font-size: 15px; font-weight: 800;
                         padding: 10px 18px; border-radius: 14px;
                         box-shadow: 0 6px 20px rgba(0,0,0,0.48);
@@ -358,7 +358,7 @@
                         border: 3px solid #ffb300; border-radius: 20px;
                         width: 330px; max-width: 92vw; padding: 20px; color: #fff;
                         text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.72);
-                        font-family: "Rubik", "Nunito", -apple-system, sans-serif;
+                        font-family: "Trebuchet MS", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
                     }
                     .sb-ad-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
                     .sb-ad-badge { background: #ef6c00; color: #fff; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 8px; display: inline-flex; align-items: center; }
@@ -397,7 +397,7 @@
 
             const isSocial = this._isSocialEnvironment();
 
-            // 1. Среда VK Games / Одноклассники: только официальный вызов VK Bridge и НИКАКОЙ фейковой заглушки
+            // 1. Внутри контейнера соцсети: только официальный вызов VK Bridge и НИКАКОЙ фейковой заглушки
             if (isSocial) {
                 if (!this._canUseVkBridge()) {
                     this.showToast('Реклама сейчас недоступна, попробуйте чуть позже', true);
@@ -472,7 +472,7 @@
                 return;
             }
 
-            // Показываем реальную межэкранную рекламу только внутри VK/OK при активном мосте
+            // Показываем реальную межэкранную рекламу только внутри контейнера платформы при активном мосте
             if (!this._isSocialEnvironment() || !this._canUseVkBridge()) {
                 finish();
                 return;
@@ -663,6 +663,77 @@
             } catch (_) {
                 return false;
             }
+        }
+
+        async shareStory(blobDataUrl) {
+            if (!this._isSocialEnvironment() || !this._canUseVkBridge() || !blobDataUrl) return false;
+            try {
+                await this._sendVkBridgeWithTimeout('VKWebAppShowStoryBox', {
+                    background_type: 'image',
+                    blob: blobDataUrl,
+                    locked: false
+                }, 30000, 1200);
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async inviteFriends() {
+            if (!this._isSocialEnvironment() || !this._canUseVkBridge()) return false;
+            try {
+                await this._sendVkBridgeWithTimeout('VKWebAppShowInviteBox', {}, 30000, 1200);
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async getUserProfile() {
+            if (this.userProfile) return this.userProfile;
+            if (!this._isSocialEnvironment() || !this._canUseVkBridge()) return null;
+            try {
+                const res = await this._sendVkBridgeWithTimeout('VKWebAppGetUserInfo', {}, 6000, 900);
+                if (res && (res.first_name || res.id)) {
+                    this.userProfile = {
+                        id: res.id || 0,
+                        firstName: res.first_name || 'Дачник',
+                        lastName: res.last_name || '',
+                        avatar: res.photo_100 || res.photo_200 || ''
+                    };
+                    return this.userProfile;
+                }
+            } catch (_) {}
+            return null;
+        }
+
+        async addToFavorites() {
+            if (!this._isSocialEnvironment() || !this._canUseVkBridge()) return false;
+            try {
+                const res = await this._sendVkBridgeWithTimeout('VKWebAppAddToFavorites', {}, 10000, 1000);
+                return !!(res && res.result);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async clearAllUserData(localKeys = [], cloudKeys = []) {
+            try {
+                localKeys.forEach((k) => localStorage.removeItem(k));
+                const fullKeys = Object.keys(localStorage).filter((k) => k.startsWith(this.prefix + '_') || k.startsWith('dacha_'));
+                fullKeys.forEach((k) => localStorage.removeItem(k));
+            } catch (_) {}
+
+            if (this._canUseVkStorage()) {
+                for (let i = 0; i < cloudKeys.length; i++) {
+                    const fk = this._storageKey(cloudKeys[i]);
+                    try {
+                        await this._sendVkBridgeWithTimeout('VKWebAppStorageSet', { key: fk, value: '' }, 4000, 800);
+                    } catch (_) {}
+                }
+            }
+            this.coins = 0;
+            return true;
         }
     }
 

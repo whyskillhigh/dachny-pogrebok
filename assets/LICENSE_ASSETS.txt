@@ -1,0 +1,23 @@
+Assets & Licenses for Dachny Pogrebok v9.0
+=========================================
+
+1. 3D Harvest & Jar Sprites (assets/sprites/*.png)
+   Source: Microsoft Fluent UI Emoji (3D set)
+   URL: https://github.com/microsoft/fluentui-emoji
+   License: MIT License
+
+2. Music Tracks (assets/audio/*.mp3)
+   - bgm_menu.mp3: "A small fire will do" (OpenGameArt CC0)
+   - bgm_classic.mp3: "Short Kalimba Loop" (OpenGameArt CC0)
+   - bgm_campaign.mp3: "Town Theme RPG" (OpenGameArt CC0)
+   - bgm_blitz.mp3: "Happy Lullaby / Song 17" (OpenGameArt CC0)
+   License: CC0 1.0 Universal (Public Domain)
+
+3. Sound Effects (assets/sfx/*)
+   - click.wav: UI SFX Set (OpenGameArt CC0)
+   - coin.mp3: 10 8-bit Coin Sounds (OpenGameArt CC0)
+   - win.mp3 & powerup.mp3: Completion Sound Pack (OpenGameArt CC0)
+   License: CC0 1.0 Universal (Public Domain)
+
+4. Veranda / Garden / Evening Backgrounds (assets/bg/*.jpg)
+   Custom architectural illustrations rendered specifically for Dachny Pogrebok.
